@@ -51,7 +51,7 @@ object MediaProcessor {
                 outputPath = outputPath,
                 message = if (success) "اكتملت المعالجة" else
                     (session.failStackTrace?.takeIf { it.isNotBlank() }
-                        ?: "فشلت المعالجة. رمز FFmpeg: \${session.returnCode}")
+                        ?: "فشلت المعالجة. رمز FFmpeg: ${session.returnCode}")
             )
         )
     }
@@ -68,9 +68,9 @@ object MediaProcessor {
         require(durationSeconds.isFinite() && durationSeconds > 0.0) { "مدة المقطع يجب أن تكون أكبر من صفر" }
         prepareOutput(outputPath)
         // Re-encoding avoids container/codec-copy failures for common non-MP4 sources.
-        val command = "-y -ss $startSeconds -i \${quote(inputPath)} -t $durationSeconds " +
+        val command = "-y -ss $startSeconds -i ${quote(inputPath)} -t $durationSeconds " +
             "-map 0:v:0 -map 0:a:0? -c:v libx264 -preset veryfast -crf 23 " +
-            "-c:a aac -b:a 160k -movflags +faststart \${quote(outputPath)}"
+            "-c:a aac -b:a 160k -movflags +faststart ${quote(outputPath)}"
         FFmpegKit.executeAsync(command) { session -> finish(session, outputPath, callback) }
     }
 
@@ -81,7 +81,7 @@ object MediaProcessor {
     ) {
         validateInput(inputPath)
         prepareOutput(outputPath)
-        val command = "-y -i \${quote(inputPath)} -vn -codec:a libmp3lame -q:a 2 \${quote(outputPath)}"
+        val command = "-y -i ${quote(inputPath)} -vn -codec:a libmp3lame -q:a 2 ${quote(outputPath)}"
         FFmpegKit.executeAsync(command) { session -> finish(session, outputPath, callback) }
     }
 
@@ -97,7 +97,7 @@ object MediaProcessor {
         }
         prepareOutput(outputPath)
         val output = File(outputPath)
-        val listFile = File(output.parentFile ?: output.absoluteFile.parentFile, "ffmpeg_concat_\${System.nanoTime()}.txt")
+        val listFile = File(output.parentFile ?: output.absoluteFile.parentFile, "ffmpeg_concat_${System.nanoTime()}.txt")
         try {
             listFile.writeText(
                 inputPaths.joinToString("\n") { path ->
@@ -107,11 +107,11 @@ object MediaProcessor {
             )
         } catch (error: Exception) {
             listFile.delete()
-            throw IllegalStateException("تعذر تجهيز قائمة ملفات الدمج: \${error.message}", error)
+            throw IllegalStateException("تعذر تجهيز قائمة ملفات الدمج: ${error.message}", error)
         }
         // The concat demuxer requires matching stream layouts/codecs; FFmpeg errors are
         // surfaced to the user and failed/partial output files are removed.
-        val command = "-y -f concat -safe 0 -i \${quote(listFile.absolutePath)} -c copy \${quote(outputPath)}"
+        val command = "-y -f concat -safe 0 -i ${quote(listFile.absolutePath)} -c copy ${quote(outputPath)}"
         FFmpegKit.executeAsync(command) { session ->
             listFile.delete()
             finish(session, outputPath, callback)
