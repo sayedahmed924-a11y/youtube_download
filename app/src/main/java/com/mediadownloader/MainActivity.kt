@@ -44,7 +44,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         requestNotificationPermissionIfNeeded()
         requestLegacyStoragePermissionIfNeeded()
 
@@ -171,6 +170,7 @@ class MainActivity : Activity() {
         setBusy(true, "جارٍ تحليل الرابط...")
         worker.execute {
             try {
+                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
                 val result = Python.getInstance().getModule("engine").callAttr("analyze_url", url).toString()
                 runOnUiThread {
                     details.text = result
