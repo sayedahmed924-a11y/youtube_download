@@ -50,3 +50,7 @@
 ## الاستخدام المسؤول
 
 استخدم التطبيق لتنزيل أو معالجة المحتوى الذي تملك حق الوصول إليه أو لديك إذن بتنزيله. لا يستخدم التطبيق لتجاوز DRM أو القيود التقنية أو حقوق النشر.
+
+## Automated stability checks
+
+The CI workflow checks Python engine syntax and builds the Android debug APK.
