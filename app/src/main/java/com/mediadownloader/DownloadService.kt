@@ -113,7 +113,7 @@ class DownloadService : Service() {
                 progressFile.delete()
                 cancelFile.delete()
                 updateNotification(message, if (failed) 0 else 100, false)
-                stopForeground(STOP_FOREGROUND_DETACH)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
         }
