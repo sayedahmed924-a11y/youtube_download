@@ -40,7 +40,6 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -96,6 +95,7 @@ class DownloadService : Service() {
             var message = "اكتمل التنزيل"
             var failed = false
             try {
+                if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))
                 val module = Python.getInstance().getModule("engine")
                 val result = module.callAttr(
                     "download_video",
