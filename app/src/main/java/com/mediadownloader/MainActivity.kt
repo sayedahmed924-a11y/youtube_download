@@ -259,8 +259,8 @@ class MainActivity : Activity() {
     }
 
     private fun outputFile(extension: String): File {
-        val dir = File(getExternalFilesDir("Processed") ?: filesDir, "Processed").apply { mkdirs() }
-        return File(dir, "Media_${System.currentTimeMillis()}.$extension")
+        val dir = File(getExternalFilesDir(null) ?: filesDir, "Processed").apply { mkdirs() }
+        return File(dir, "Media_${System.currentTimeMillis()}_${System.nanoTime()}.$extension")
     }
 
     private fun publishResult(result: MediaProcessor.Result) {
@@ -286,8 +286,12 @@ class MainActivity : Activity() {
             status.text = "أدخل بداية ومدة صحيحتين بالثواني."; return
         }
         status.text = "جارٍ قص الفيديو..."
-        MediaProcessor.trim(input, outputFile("mp4").absolutePath, start, duration) { result ->
-            runOnUiThread { publishResult(result) }
+        try {
+            MediaProcessor.trim(input, outputFile("mp4").absolutePath, start, duration) { result ->
+                runOnUiThread { publishResult(result) }
+            }
+        } catch (error: Exception) {
+            status.text = "تعذر بدء القص: ${error.message}"
         }
     }
 
@@ -295,16 +299,24 @@ class MainActivity : Activity() {
         val input = selectedMediaPath
         if (input == null) { status.text = "اختر فيديو أولاً."; return }
         status.text = "جارٍ تحويل الصوت إلى MP3..."
-        MediaProcessor.extractMp3(input, outputFile("mp3").absolutePath) { result ->
-            runOnUiThread { publishResult(result) }
+        try {
+            MediaProcessor.extractMp3(input, outputFile("mp3").absolutePath) { result ->
+                runOnUiThread { publishResult(result) }
+            }
+        } catch (error: Exception) {
+            status.text = "تعذر بدء التحويل: ${error.message}"
         }
     }
 
     private fun mergeSelected() {
         if (mergePaths.size < 2) { status.text = "اختر ملفين على الأقل."; return }
         status.text = "جارٍ دمج المقاطع..."
-        MediaProcessor.merge(mergePaths, outputFile("mp4").absolutePath) { result ->
-            runOnUiThread { publishResult(result) }
+        try {
+            MediaProcessor.merge(mergePaths, outputFile("mp4").absolutePath) { result ->
+                runOnUiThread { publishResult(result) }
+            }
+        } catch (error: Exception) {
+            status.text = "تعذر بدء الدمج: ${error.message}"
         }
     }
 
@@ -312,8 +324,12 @@ class MainActivity : Activity() {
         val input = selectedMediaPath
         if (input == null) { status.text = "اختر فيديو أولاً."; return }
         status.text = "جارٍ فحص الملف..."
-        MediaProcessor.probe(input) { info ->
-            runOnUiThread { status.text = info ?: "تعذر قراءة معلومات الملف." }
+        try {
+            MediaProcessor.probe(input) { info ->
+                runOnUiThread { status.text = info ?: "تعذر قراءة معلومات الملف." }
+            }
+        } catch (error: Exception) {
+            status.text = "تعذر فحص الملف: ${error.message}"
         }
     }
 
