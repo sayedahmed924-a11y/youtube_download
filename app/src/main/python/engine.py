@@ -1,12 +1,10 @@
 import json
 import os
-import re
 from yt_dlp import YoutubeDL
 
 
-def _safe_filename(value):
-    value = re.sub(r'[\\/:*?"<>|]+', "_", value or "video")
-    return value.strip(" ._")[:120] or "video"
+class DownloadCancelled(Exception):
+    pass
 
 
 def _options():
@@ -21,10 +19,8 @@ def _options():
 def analyze_url(url):
     if not isinstance(url, str) or not url.strip():
         raise ValueError("الرابط فارغ")
-
     options = _options()
     options["skip_download"] = True
-
     with YoutubeDL(options) as ydl:
         info = ydl.extract_info(url.strip(), download=False)
 
@@ -40,24 +36,20 @@ def analyze_url(url):
             "has_audio": item.get("acodec") not in (None, "none"),
             "has_video": item.get("vcodec") not in (None, "none"),
         })
-
-    result = {
+    return json.dumps({
         "title": info.get("title"),
         "duration_seconds": info.get("duration"),
         "extractor": info.get("extractor"),
         "formats": formats[:80],
-    }
-    return json.dumps(result, ensure_ascii=False, indent=2)
+    }, ensure_ascii=False, indent=2)
 
 
-def download_video(url, output_dir, max_height=None):
+def download_video(url, output_dir, max_height=None,
+                   progress_path=None, cancel_path=None):
     if not isinstance(url, str) or not url.strip():
         raise ValueError("الرابط فارغ")
-
     os.makedirs(output_dir, exist_ok=True)
 
-    # Progressive MP4 is preferred in this first build because FFmpeg is
-    # not bundled yet. Separate video/audio streams need the bundled merger.
     if max_height:
         format_selector = (
             f"best[height<={int(max_height)}][ext=mp4]/"
@@ -66,12 +58,36 @@ def download_video(url, output_dir, max_height=None):
     else:
         format_selector = "best[ext=mp4]/best"
 
+    def progress_hook(data):
+        if cancel_path and os.path.exists(cancel_path):
+            raise DownloadCancelled("تم إلغاء التنزيل")
+        if progress_path:
+            payload = {
+                "status": data.get("status"),
+                "downloaded_bytes": data.get("downloaded_bytes", 0),
+                "total_bytes": data.get("total_bytes"),
+                "total_bytes_estimate": data.get("total_bytes_estimate"),
+                "speed_text": (
+                    f"{data.get('speed') / 1024:.1f} KB/s"
+                    if data.get("speed") else ""
+                ),
+                "filename": data.get("filename", ""),
+            }
+            temporary = progress_path + ".tmp"
+            try:
+                with open(temporary, "w", encoding="utf-8") as handle:
+                    json.dump(payload, handle, ensure_ascii=False)
+                os.replace(temporary, progress_path)
+            except OSError:
+                pass
+
     options = _options()
     options.update({
         "format": format_selector,
         "outtmpl": os.path.join(output_dir, "%(title).120B.%(ext)s"),
         "overwrites": False,
         "continuedl": True,
+        "progress_hooks": [progress_hook],
     })
 
     with YoutubeDL(options) as ydl:
