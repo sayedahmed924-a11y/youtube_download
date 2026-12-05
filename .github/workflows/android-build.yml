@@ -28,6 +28,9 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Check Python engine syntax
+        run: python -m py_compile app/src/main/python/engine.py
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
