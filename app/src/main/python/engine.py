@@ -1,10 +1,20 @@
 import json
 import os
+from urllib.parse import urlparse
 from yt_dlp import YoutubeDL
 
 
 class DownloadCancelled(Exception):
     pass
+
+
+def _validate_url(url):
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("الرابط فارغ")
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("أدخل رابطاً صحيحاً يبدأ بـ http أو https")
+    return url.strip()
 
 
 def _options():
@@ -13,16 +23,19 @@ def _options():
         "no_warnings": True,
         "noplaylist": True,
         "cachedir": False,
+        "socket_timeout": 30,
+        "retries": 3,
+        "fragment_retries": 3,
+        "extractor_retries": 3,
     }
 
 
 def analyze_url(url):
-    if not isinstance(url, str) or not url.strip():
-        raise ValueError("الرابط فارغ")
+    url = _validate_url(url)
     options = _options()
     options["skip_download"] = True
     with YoutubeDL(options) as ydl:
-        info = ydl.extract_info(url.strip(), download=False)
+        info = ydl.extract_info(url, download=False)
 
     formats = []
     for item in info.get("formats", []):
@@ -46,14 +59,16 @@ def analyze_url(url):
 
 def download_video(url, output_dir, max_height=None,
                    progress_path=None, cancel_path=None):
-    if not isinstance(url, str) or not url.strip():
-        raise ValueError("الرابط فارغ")
+    url = _validate_url(url)
     os.makedirs(output_dir, exist_ok=True)
 
     if max_height:
+        height = int(max_height)
+        if height not in (480, 720, 1080):
+            raise ValueError("حد الجودة غير مدعوم")
         format_selector = (
-            f"best[height<={int(max_height)}][ext=mp4]/"
-            f"best[height<={int(max_height)}]/best"
+            f"best[height<={height}][ext=mp4]/"
+            f"best[height<={height}]"
         )
     else:
         format_selector = "best[ext=mp4]/best"
@@ -91,7 +106,7 @@ def download_video(url, output_dir, max_height=None,
     })
 
     with YoutubeDL(options) as ydl:
-        info = ydl.extract_info(url.strip(), download=True)
+        info = ydl.extract_info(url, download=True)
         filename = ydl.prepare_filename(info)
 
     return json.dumps({
