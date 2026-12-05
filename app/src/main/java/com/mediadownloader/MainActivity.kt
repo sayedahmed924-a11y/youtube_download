@@ -4,21 +4,23 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -29,30 +31,42 @@ class MainActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var analyzeButton: Button
     private lateinit var downloadButton: Button
+    private lateinit var mediaInfo: TextView
+    private lateinit var startInput: EditText
+    private lateinit var durationInput: EditText
+    private var selectedMediaPath: String? = null
+    private var mergePaths = mutableListOf<String>()
+
+    companion object {
+        private const val PICK_MEDIA = 801
+        private const val PICK_MERGE = 802
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         requestNotificationPermissionIfNeeded()
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-        val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
+            setPadding(24, 28, 24, 24)
         }
-        content.addView(TextView(this).apply {
-            text = "Media Downloader"
-            textSize = 26f
-            setPadding(0, 0, 0, 22)
-        })
+        fun addText(text: String, size: Float = 15f) {
+            content.addView(TextView(this).apply {
+                this.text = text
+                textSize = size
+                setPadding(0, 12, 0, 8)
+            })
+        }
+        fun addButton(text: String, action: () -> Unit) {
+            content.addView(Button(this).apply {
+                this.text = text
+                setOnClickListener { action() }
+            })
+        }
+
+        addText("Media Downloader", 26f)
         urlInput = EditText(this).apply {
             hint = "الصق رابط الفيديو هنا"
             textSize = 16f
@@ -83,11 +97,33 @@ class MainActivity : Activity() {
             setPadding(0, 18, 0, 12)
         }
         content.addView(status)
-        details = TextView(this).apply { textSize = 14f }
+        details = TextView(this).apply { textSize = 13f }
         content.addView(details)
-        scroll.addView(content)
-        root.addView(scroll)
-        setContentView(root)
+
+        addText("أدوات تحرير الفيديو", 21f)
+        addButton("اختيار فيديو من الهاتف") { chooseMedia(false) }
+        mediaInfo = TextView(this).apply { text = "لم يتم اختيار ملف"; textSize = 14f }
+        content.addView(mediaInfo)
+        startInput = EditText(this).apply {
+            hint = "بداية القص بالثواني (مثال 12.5)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        content.addView(startInput)
+        durationInput = EditText(this).apply {
+            hint = "مدة المقطع بالثواني (مثال 30)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        content.addView(durationInput)
+        addButton("قص المقطع وحفظه") { trimSelected() }
+        addButton("تحويل الفيديو إلى MP3") { convertSelectedToMp3() }
+        addButton("اختيار مقطعين أو أكثر للدمج") { chooseMedia(true) }
+        addButton("دمج المقاطع المحددة") { mergeSelected() }
+        addButton("فحص معلومات ملف الفيديو") { probeSelected() }
+
+        val scroll = ScrollView(this).apply { addView(content) }
+        setContentView(scroll)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -95,11 +131,7 @@ class MainActivity : Activity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                700
-            )
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 700)
         }
     }
 
@@ -125,8 +157,7 @@ class MainActivity : Activity() {
         setBusy(true, "جارٍ تحليل الرابط...")
         worker.execute {
             try {
-                val result = Python.getInstance().getModule("engine")
-                    .callAttr("analyze_url", url).toString()
+                val result = Python.getInstance().getModule("engine").callAttr("analyze_url", url).toString()
                 runOnUiThread {
                     details.text = result
                     setBusy(false, "اكتمل تحليل الرابط.")
@@ -153,6 +184,122 @@ class MainActivity : Activity() {
             status.text = "بدأ التنزيل في الخلفية. تابع الإشعار لمعرفة التقدم أو الإلغاء."
         } catch (error: Exception) {
             status.text = "تعذر بدء خدمة التنزيل: ${error.message}"
+        }
+    }
+
+    private fun chooseMedia(multiple: Boolean) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        }
+        startActivityForResult(intent, if (multiple) PICK_MERGE else PICK_MEDIA)
+    }
+
+    @Deprecated("Using the platform document picker for compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        if (requestCode == PICK_MEDIA) {
+            data.data?.let { uri ->
+                worker.execute {
+                    try {
+                        val path = copyUriToApp(uri)
+                        runOnUiThread {
+                            selectedMediaPath = path
+                            mediaInfo.text = "الملف المحدد: ${File(path).name}"
+                            status.text = "تم اختيار ملف الفيديو."
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { status.text = "تعذر قراءة الملف: ${e.message}" }
+                    }
+                }
+            }
+        } else if (requestCode == PICK_MERGE) {
+            val uris = mutableListOf<Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+            } ?: data.data?.let { uris.add(it) }
+            worker.execute {
+                try {
+                    val paths = uris.map { copyUriToApp(it) }
+                    runOnUiThread {
+                        mergePaths = paths.toMutableList()
+                        status.text = "تم تجهيز ${paths.size} ملفات للدمج."
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { status.text = "تعذر تجهيز ملفات الدمج: ${e.message}" }
+                }
+            }
+        }
+    }
+
+    private fun copyUriToApp(uri: Uri): String {
+        val dir = File(cacheDir, "selected_media").apply { mkdirs() }
+        val name = "media_${System.nanoTime()}.mp4"
+        val target = File(dir, name)
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw IllegalStateException("لا يمكن فتح الملف المحدد")
+        return target.absolutePath
+    }
+
+    private fun outputFile(extension: String): File {
+        val dir = File(getExternalFilesDir("Processed") ?: filesDir, "Processed").apply { mkdirs() }
+        return File(dir, "Media_${System.currentTimeMillis()}.$extension")
+    }
+
+    private fun publishResult(result: MediaProcessor.Result) {
+        if (!result.success) {
+            status.text = "فشلت المعالجة: ${result.message}"
+            return
+        }
+        try {
+            val uri = MediaOutput.publish(this, File(result.outputPath))
+            status.text = if (uri != null) "اكتملت المعالجة وحُفظ الملف في Downloads/MediaDownloader"
+                else "اكتملت المعالجة: ${result.outputPath}"
+        } catch (e: Exception) {
+            status.text = "اكتملت المعالجة لكن تعذر النشر في Downloads: ${e.message}"
+        }
+    }
+
+    private fun trimSelected() {
+        val input = selectedMediaPath
+        if (input == null) { status.text = "اختر فيديو أولاً."; return }
+        val start = startInput.text.toString().toDoubleOrNull()
+        val duration = durationInput.text.toString().toDoubleOrNull()
+        if (start == null || duration == null || start < 0 || duration <= 0) {
+            status.text = "أدخل بداية ومدة صحيحتين بالثواني."; return
+        }
+        status.text = "جارٍ قص الفيديو..."
+        MediaProcessor.trim(input, outputFile("mp4").absolutePath, start, duration) { result ->
+            runOnUiThread { publishResult(result) }
+        }
+    }
+
+    private fun convertSelectedToMp3() {
+        val input = selectedMediaPath
+        if (input == null) { status.text = "اختر فيديو أولاً."; return }
+        status.text = "جارٍ تحويل الصوت إلى MP3..."
+        MediaProcessor.extractMp3(input, outputFile("mp3").absolutePath) { result ->
+            runOnUiThread { publishResult(result) }
+        }
+    }
+
+    private fun mergeSelected() {
+        if (mergePaths.size < 2) { status.text = "اختر ملفين على الأقل."; return }
+        status.text = "جارٍ دمج المقاطع..."
+        MediaProcessor.merge(mergePaths, outputFile("mp4").absolutePath) { result ->
+            runOnUiThread { publishResult(result) }
+        }
+    }
+
+    private fun probeSelected() {
+        val input = selectedMediaPath
+        if (input == null) { status.text = "اختر فيديو أولاً."; return }
+        status.text = "جارٍ فحص الملف..."
+        MediaProcessor.probe(input) { info ->
+            runOnUiThread { status.text = info ?: "تعذر قراءة معلومات الملف." }
         }
     }
 
