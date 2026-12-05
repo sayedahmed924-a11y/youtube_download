@@ -32,6 +32,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
 }
 
 chaquopy {
