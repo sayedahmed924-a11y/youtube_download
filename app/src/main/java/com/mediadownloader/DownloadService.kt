@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import java.io.FileInputStream
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -101,8 +105,15 @@ class DownloadService : Service() {
                     progressFile.absolutePath,
                     cancelFile.absolutePath
                 ).toString()
+                val resultJson = JSONObject(result)
+                val downloadedPath = resultJson.optString("file")
+                val publicUri = publishToDownloads(File(downloadedPath))
                 getSharedPreferences("downloads", MODE_PRIVATE)
-                    .edit().putString("last_result", result).apply()
+                    .edit()
+                    .putString("last_result", result)
+                    .putString("last_public_uri", publicUri?.toString())
+                    .apply()
+                message = if (publicUri != null) "اكتمل التنزيل وحُفظ في Downloads" else "اكتمل التنزيل داخل مساحة التطبيق"
             } catch (error: Exception) {
                 failed = true
                 message = if (cancelFile.exists()) "تم إلغاء التنزيل" else "فشل التنزيل: ${error.message ?: "خطأ غير معروف"}"
@@ -116,6 +127,38 @@ class DownloadService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
+        }
+    }
+
+
+    private fun publishToDownloads(source: File): android.net.Uri? {
+        if (!source.isFile) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+
+        val extension = source.extension.lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, source.name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/MediaDownloader")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        try {
+            resolver.openOutputStream(uri)?.use { output ->
+                FileInputStream(source).use { input -> input.copyTo(output) }
+            } ?: throw IllegalStateException("تعذر فتح ملف الوجهة")
+            val publish = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(uri, publish, null, null)
+            return uri
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
         }
     }
 
