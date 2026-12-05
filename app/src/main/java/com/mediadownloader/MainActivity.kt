@@ -5,6 +5,10 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -122,8 +126,118 @@ class MainActivity : Activity() {
         addButton("دمج المقاطع المحددة") { mergeSelected() }
         addButton("فحص معلومات ملف الفيديو") { probeSelected() }
 
-        val scroll = ScrollView(this).apply { addView(content) }
+        styleProfessional(content)
+        window.statusBarColor = Color.rgb(18, 36, 68)
+        window.navigationBarColor = Color.rgb(244, 247, 252)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(244, 247, 252))
+            clipToPadding = false
+            addView(content)
+        }
         setContentView(scroll)
+    }
+
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun roundedBackground(fill: Int, stroke: Int, radius: Int = 14): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun styleProfessional(layout: LinearLayout) {
+        val navy = Color.rgb(18, 36, 68)
+        val blue = Color.rgb(43, 105, 211)
+        val muted = Color.rgb(105, 120, 143)
+        val border = Color.rgb(222, 230, 241)
+        layout.setBackgroundColor(Color.rgb(244, 247, 252))
+        layout.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        layout.setPadding(dp(18), dp(22), dp(18), dp(24))
+
+        for (index in 0 until layout.childCount) {
+            val child = layout.getChildAt(index)
+            when (child) {
+                is Button -> {
+                    val primary = child.text.toString().contains("بدء التنزيل") ||
+                        child.text.toString().contains("قص المقطع") ||
+                        child.text.toString().contains("دمج المقاطع")
+                    child.isAllCaps = false
+                    child.textSize = 14f
+                    child.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    child.setTextColor(if (primary) Color.WHITE else blue)
+                    child.background = roundedBackground(
+                        if (primary) blue else Color.rgb(237, 243, 252),
+                        if (primary) blue else Color.rgb(218, 229, 246),
+                        12
+                    )
+                    child.minHeight = dp(50)
+                    child.stateListAnimator = null
+                    child.setPadding(dp(12), dp(8), dp(12), dp(8))
+                    val params = child.layoutParams as? LinearLayout.LayoutParams
+                    params?.let {
+                        it.height = dp(50)
+                        it.bottomMargin = dp(9)
+                        child.layoutParams = it
+                    }
+                }
+                is EditText -> {
+                    child.textSize = 15f
+                    child.setTextColor(Color.rgb(34, 48, 69))
+                    child.setHintTextColor(Color.rgb(145, 158, 178))
+                    child.background = roundedBackground(Color.WHITE, border, 12)
+                    child.setPadding(dp(13), dp(10), dp(13), dp(10))
+                    child.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    val params = child.layoutParams as? LinearLayout.LayoutParams
+                    params?.let {
+                        it.height = if (it.height > dp(65)) it.height else dp(54)
+                        it.bottomMargin = dp(10)
+                        child.layoutParams = it
+                    }
+                }
+                is Spinner -> {
+                    child.background = roundedBackground(Color.WHITE, border, 12)
+                    child.setPadding(dp(10), 0, dp(10), 0)
+                }
+                is TextView -> {
+                    child.setTextColor(muted)
+                    child.textSize = 14f
+                    child.setPadding(0, dp(10), 0, dp(8))
+                    val label = child.text.toString()
+                    when {
+                        label == "Media Downloader" -> {
+                            child.textSize = 26f
+                            child.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                            child.setTextColor(Color.WHITE)
+                            child.background = GradientDrawable(
+                                GradientDrawable.Orientation.LEFT_RIGHT,
+                                intArrayOf(navy, Color.rgb(39, 83, 145))
+                            ).apply { cornerRadius = dp(18).toFloat() }
+                            child.setPadding(dp(17), dp(18), dp(17), dp(18))
+                        }
+                        label == "أدوات تحرير الفيديو" -> {
+                            child.textSize = 20f
+                            child.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                            child.setTextColor(navy)
+                            child.setPadding(0, dp(24), 0, dp(8))
+                        }
+                        label.startsWith("جاهز") -> {
+                            child.setTextColor(Color.rgb(20, 130, 91))
+                            child.background = roundedBackground(
+                                Color.rgb(235, 248, 242), Color.rgb(210, 237, 224), 10
+                            )
+                            child.setPadding(dp(12), dp(12), dp(12), dp(12))
+                        }
+                        else -> {
+                            child.setTextColor(muted)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
