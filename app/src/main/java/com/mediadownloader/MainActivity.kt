@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         requestNotificationPermissionIfNeeded()
+        requestLegacyStoragePermissionIfNeeded()
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -132,6 +133,19 @@ class MainActivity : Activity() {
                 != PackageManager.PERMISSION_GRANTED
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 700)
+        }
+    }
+
+    private fun requestLegacyStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT in 23..28 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                701
+            )
         }
     }
 
